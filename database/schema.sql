@@ -90,3 +90,7 @@ CREATE TABLE notification_log (
     message TEXT NOT NULL,
     sent_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
 );
+
+CREATE USER 'clinic_user'@'localhost' IDENTIFIED BY 'Clinic_user@123';
+GRANT SELECT, INSERT, UPDATE ON clinic_system.* TO 'clinic_user'@'localhost';
+FLUSH PRIVILEGES;
