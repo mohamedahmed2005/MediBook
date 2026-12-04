@@ -2,6 +2,10 @@ from flask import jsonify
 from werkzeug.exceptions import HTTPException
 
 
+class ServiceUnavailable(Exception):
+    """Raised when a required service is unavailable."""
+
+
 def error_response(code: str, message: str, status_code: int):
     return jsonify({
         "error": {
@@ -12,6 +16,14 @@ def error_response(code: str, message: str, status_code: int):
 
 
 def register_error_handlers(app):
+    @app.errorhandler(ServiceUnavailable)
+    def handle_service_unavailable(err):
+        return error_response(
+            "SERVICE_UNAVAILABLE",
+            "A service needed for this request is temporarily unavailable",
+            503,
+        )
+
     @app.errorhandler(HTTPException)
     def handle_http_exception(err):
         code_map = {
