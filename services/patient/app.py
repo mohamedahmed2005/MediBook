@@ -4,14 +4,15 @@ from pathlib import Path
 
 import mysql.connector
 import requests
-from flasgger import Swagger
 from flask import Flask, jsonify, request
 from werkzeug.security import check_password_hash, generate_password_hash
 
 import config
+from flask_cors import CORS
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[2]))
 
+from Common.db_connector import get_db_connection as connect_db
 from Common.errors import (
     ServiceUnavailable,
     error_response,
@@ -19,28 +20,8 @@ from Common.errors import (
 )
 
 app = Flask(__name__)
-app.config["SWAGGER"] = {
-    "title": f"MediBook {config.SERVICE_NAME}",
-    "uiversion": 3,
-}
-Swagger(app, template={
-    "info": {
-        "title": f"MediBook {config.SERVICE_NAME}",
-        "description": (
-            "REST API for patient account management in MediBook. "
-            "This service supports patient registration and authentication, "
-            "public patient profile retrieval, patient appointment lookup, "
-            "and completed-visit updates from the Appointment Service. "
-            "Patient registration validates and verifies insurance plans through "
-            "the Billing Service, while appointment history is retrieved through "
-            "the Appointment Service."
-        ),
-        "version": "1.0.0",
-    },
-    "tags": [{"name": "Patients"}, {"name": "Health"}],
-})
-
 register_error_handlers(app)
+CORS(app)
 
 PHONE_PATTERN = re.compile(r"01\d{9}")
 
@@ -57,7 +38,7 @@ def call_service(method, url, **kwargs):
 
 
 def get_connection():
-    return mysql.connector.connect(**config.DB_CONFIG)
+    return connect_db(config.DB_CONFIG)
 
 
 def query_one(sql, params=()):
@@ -111,68 +92,29 @@ def text_value(data, key):
     return value.strip() if isinstance(value, str) else ""
 
 
+@app.route("/", methods=["GET"])
+def index():
+    return jsonify({
+        "service": config.SERVICE_NAME,
+        "status": "UP",
+        "endpoints": [
+            "GET /health",
+            "POST /api/patients/register",
+            "POST /api/patients/login",
+            "GET /api/patients/<patient_id>",
+            "GET /api/patients/<patient_id>/appointments",
+            "PUT /api/patients/<patient_id>/visits",
+        ],
+    }), 200
+
+
 @app.route("/health", methods=["GET"])
 def health():
-    """Health check
-    ---
-    tags:
-      - Health
-    responses:
-      200:
-        description: Service is up
-        schema:
-          type: object
-          properties:
-            service:
-              type: string
-              example: Patient Service
-            status:
-              type: string
-              example: UP
-    """
     return jsonify({"service": config.SERVICE_NAME, "status": "UP"}), 200
 
 
 @app.route("/api/patients/register", methods=["POST"])
 def register():
-    """Register a new patient
-    ---
-    tags:
-      - Patients
-    parameters:
-      - in: body
-        name: body
-        required: true
-        schema:
-          type: object
-          required: [name, email, phone, password]
-          properties:
-            name:
-              type: string
-              example: Sara Ali
-            email:
-              type: string
-              example: sara@example.com
-            phone:
-              type: string
-              example: "01098765432"
-            password:
-              type: string
-              example: secret123
-            insurance_plan_code:
-              type: string
-              description: Optional. BASIC, GOLD or STAFF.
-              example: GOLD
-    responses:
-      201:
-        description: Patient created
-      400:
-        description: VALIDATION_ERROR (missing or invalid field, or unknown plan)
-      409:
-        description: EMAIL_EXISTS
-      503:
-        description: SERVICE_UNAVAILABLE (Billing is down)
-    """
     data = request.get_json(silent=True) or {}
 
     name = text_value(data, "name")
@@ -191,6 +133,8 @@ def register():
     if len(password) < 6:
         return error_response("VALIDATION_ERROR", "Password must be at least 6 characters", 400)
 
+    if isinstance(plan_code, str):
+        plan_code = plan_code.strip().upper()
     if plan_code in (None, ""):
         plan_code = None
     elif not isinstance(plan_code, str):
@@ -223,41 +167,6 @@ def register():
 
 @app.route("/api/patients/login", methods=["POST"])
 def login():
-    """Log in with email and password
-    ---
-    tags:
-      - Patients
-    parameters:
-      - in: body
-        name: body
-        required: true
-        schema:
-          type: object
-          required: [email, password]
-          properties:
-            email:
-              type: string
-              example: sara@example.com
-            password:
-              type: string
-              example: secret123
-    responses:
-      200:
-        description: Login succeeded
-        schema:
-          type: object
-          properties:
-            patient_id:
-              type: integer
-              example: 3
-            name:
-              type: string
-              example: Sara Ali
-      400:
-        description: VALIDATION_ERROR (email or password missing)
-      401:
-        description: INVALID_CREDENTIALS
-    """
     data = request.get_json(silent=True) or {}
 
     email = text_value(data, "email").lower()
@@ -279,22 +188,6 @@ def login():
 
 @app.route("/api/patients/<int:patient_id>", methods=["GET"])
 def get_patient(patient_id):
-    """Get a patient profile
-    ---
-    tags:
-      - Patients
-    parameters:
-      - in: path
-        name: patient_id
-        required: true
-        type: integer
-        example: 3
-    responses:
-      200:
-        description: Patient profile (no password)
-      404:
-        description: NOT_FOUND
-    """
     row = find_patient(patient_id)
     if row is None:
         return error_response("NOT_FOUND", f"Patient {patient_id} not found", 404)
@@ -303,24 +196,6 @@ def get_patient(patient_id):
 
 @app.route("/api/patients/<int:patient_id>/appointments", methods=["GET"])
 def get_patient_appointments(patient_id):
-    """Get a patient profile with their appointments
-    ---
-    tags:
-      - Patients
-    parameters:
-      - in: path
-        name: patient_id
-        required: true
-        type: integer
-        example: 3
-    responses:
-      200:
-        description: Profile fields plus an appointments list (from the Appointment Service)
-      404:
-        description: NOT_FOUND
-      503:
-        description: SERVICE_UNAVAILABLE (Appointment Service is down)
-    """
     row = find_patient(patient_id)
     if row is None:
         return error_response("NOT_FOUND", f"Patient {patient_id} not found", 404)
@@ -341,23 +216,6 @@ def get_patient_appointments(patient_id):
 
 @app.route("/api/patients/<int:patient_id>/visits", methods=["PUT"])
 def add_visit(patient_id):
-    """Add one completed visit to a patient
-    ---
-    tags:
-      - Patients
-    description: Called by the Appointment Service when an appointment is completed.
-    parameters:
-      - in: path
-        name: patient_id
-        required: true
-        type: integer
-        example: 3
-    responses:
-      200:
-        description: Updated patient profile
-      404:
-        description: NOT_FOUND
-    """
     rowcount, _ = execute_write(
         "UPDATE patients SET completed_visits = completed_visits + 1 WHERE patient_id = %s",
         (patient_id,),
