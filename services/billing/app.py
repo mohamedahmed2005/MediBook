@@ -6,10 +6,16 @@ import config
 app = Flask(__name__)
 
 
-# Connect to MySQL
 def get_db_connection():
     return mysql.connector.connect(**config.DB_CONFIG)
 
+def serialize_plan(row):
+    return {
+        "plan_code": row["plan_code"],
+        "plan_name": row["plan_name"],
+        "coverage_percent": float(row["coverage_percent"]),
+        "max_coverage": float(row["max_coverage"]),
+    }
 
 # Health Check
 @app.route("/health", methods=["GET"])
@@ -21,11 +27,8 @@ def health():
 
 
 # Get insurance plan by code
-@app.route("/api/billing/plans/<plan_code>", methods=["GET"])
-def get_insurance_plan(plan_code):
-    conn = None
-    cursor = None
-
+@app.route("/api/billing/plans", methods=["GET"])
+def get_insurance_plan():
     try:
         conn = get_db_connection()
         cursor = conn.cursor(dictionary=True)
@@ -33,27 +36,12 @@ def get_insurance_plan(plan_code):
         query = """
             SELECT plan_code, plan_name,
                    coverage_percent, max_coverage
-            FROM insurance_plans
-            WHERE plan_code = %s
+            FROM insurance_plans ORDER BY plan_code ASC
         """
 
-        cursor.execute(query, (plan_code,))
-        plan = cursor.fetchone()
-
-        if plan is None:
-            return jsonify({
-                "error": {
-                    "code": "NOT_FOUND",
-                    "message": f"Insurance plan {plan_code} not found"
-                }
-            }), 404
-
-        return jsonify({
-            "plan_code": plan["plan_code"],
-            "plan_name": plan["plan_name"],
-            "coverage_percent": float(plan["coverage_percent"]),
-            "max_coverage": float(plan["max_coverage"])
-        }), 200
+        rows = cursor.fetchall()
+        plans = [serialize_plan(row) for row in rows]
+        return jsonify({"plans": plans}), 200
 
     except mysql.connector.Error:
         return jsonify({
