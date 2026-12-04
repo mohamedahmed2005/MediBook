@@ -6,7 +6,7 @@ CREATE TABLE IF NOT EXISTS patients (
     phone VARCHAR(20) Not NULL,
     password_hash VARCHAR(255) NOT NULL,
     insurance_plan_code Varchar(20) Null,
-    visits_count INT NOT NULL DEFAULT 0,
+    completed_visits INT NOT NULL DEFAULT 0,
     created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;
 """
