@@ -7,6 +7,7 @@ import java.net.http.HttpClient;
 import java.net.http.HttpRequest;
 import java.net.http.HttpResponse;
 import java.time.Duration;
+import org.json.JSONArray;
 import org.json.JSONException;
 import org.json.JSONObject;
 
@@ -23,19 +24,28 @@ public final class ApiClient {
         private final int statusCode;
         private final String rawBody;
         private final JSONObject json;
+        private final JSONArray jsonArray;
 
         public ApiResponse(int statusCode, String rawBody) {
             this.statusCode = statusCode;
             this.rawBody = rawBody;
-            JSONObject parsed = null;
+            JSONObject parsedObject = null;
+            JSONArray parsedArray = null;
             if (rawBody != null && !rawBody.isBlank()) {
+                String trimmed = rawBody.trim();
                 try {
-                    parsed = new JSONObject(rawBody);
+                    if (trimmed.startsWith("[")) {
+                        parsedArray = new JSONArray(trimmed);
+                    } else {
+                        parsedObject = new JSONObject(trimmed);
+                    }
                 } catch (JSONException ignored) {
-                    parsed = null;
+                    parsedObject = null;
+                    parsedArray = null;
                 }
             }
-            this.json = parsed;
+            this.json = parsedObject;
+            this.jsonArray = parsedArray;
         }
 
         public int getStatusCode() {
@@ -48,6 +58,10 @@ public final class ApiClient {
 
         public JSONObject getJson() {
             return json;
+        }
+
+        public JSONArray getJsonArray() {
+            return jsonArray;
         }
     }
 

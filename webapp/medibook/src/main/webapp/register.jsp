@@ -27,7 +27,7 @@
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
   <title>Register - <%= HtmlUtil.escape(AppConfig.CLINIC_NAME) %></title>
-  <link rel="stylesheet" href="<%= ctx %>/css/style.css">
+  <link rel="stylesheet" href="<%= ctx %>/css/style.css?v=2">
 </head>
 <body>
   <header class="topbar">
