@@ -1,4 +1,8 @@
 import os
+import doctor.config as doctor_config
+import billing.config as billing_config
+import patient.config as patient_config
+import notification.config as notification_config
 
 SERVICE_NAME = "Appointment Service"
 SERVICE_PORT = 5001
@@ -14,6 +18,10 @@ DB_CONFIG = {
     "database": os.environ.get("MEDIBOOK_DB_NAME", "clinic_system"),
 }
 
+DOCTOR_SERVICE_URL = f"http://localhost:{doctor_config.SERVICE_PORT}"
+BILLING_SERVICE_URL = f"http://localhost:{billing_config.SERVICE_PORT}"
+PATIENT_SERVICE_URL = f"http://localhost:{patient_config.SERVICE_PORT}"
+NOTIFICATION_SERVICE_URL = f"http://localhost:{notification_config.SERVICE_PORT}"
 
 # Timeout in seconds for every call to another service
 REQUEST_TIMEOUT = 3
