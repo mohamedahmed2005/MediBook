@@ -24,8 +24,11 @@ if COMMON_DIR and COMMON_DIR not in sys.path:
     sys.path.insert(0, COMMON_DIR)
 
 from config import (
+    BILLING_SERVICE_URL,
     DB_CONFIG,
     DOCTOR_SERVICE_URL,
+    NOTIFICATION_SERVICE_URL,
+    PATIENT_SERVICE_URL,
     REQUEST_TIMEOUT,
     SERVICE_NAME,
     SERVICE_PORT,
@@ -161,6 +164,222 @@ def list_appointments():
 
 
 # Person 2: book / cancel / complete go here
+
+def call_service(method, url, **kwargs):
+    """Send an HTTP request to another microservice with REQUEST_TIMEOUT."""
+    try:
+        return requests.request(method, url, timeout=REQUEST_TIMEOUT, **kwargs)
+    except requests.exceptions.RequestException:
+        raise ServiceUnavailable()
+
+
+def parse_json_dict(resp):
+    """Parse a response body as a JSON dict or raise ServiceUnavailable."""
+    try:
+        payload = resp.json()
+    except ValueError:
+        raise ServiceUnavailable()
+    if not isinstance(payload, dict):
+        raise ServiceUnavailable()
+    return payload
+
+
+def validate_booking_body(data):
+    """Validate POST /api/appointments/book payload."""
+    if not isinstance(data, dict):
+        return None, error_response("VALIDATION_ERROR", "Request body must be a JSON object", 400)
+
+    required_fields = ("patient_id", "doctor_id", "slot_id", "reason")
+    for field in required_fields:
+        if field not in data:
+            return None, error_response("VALIDATION_ERROR", f"{field} is required", 400)
+
+    for id_field in ("patient_id", "doctor_id", "slot_id"):
+        value = data.get(id_field)
+        if type(value) is not int or value <= 0:
+            return None, error_response("VALIDATION_ERROR", f"{id_field} must be a positive integer", 400)
+
+    reason = data.get("reason")
+    if not isinstance(reason, str) or not reason.strip():
+        return None, error_response("VALIDATION_ERROR", "reason must be a non-empty string", 400)
+
+    cleaned_reason = reason.strip()
+    if len(cleaned_reason) > 255:
+        return None, error_response("VALIDATION_ERROR", "reason must not exceed 255 characters", 400)
+
+    return (
+        data["patient_id"],
+        data["doctor_id"],
+        data["slot_id"],
+        cleaned_reason,
+    ), None
+
+
+def insert_appointment(patient_id, doctor_id, slot_id, reason):
+    """Insert a new CONFIRMED appointment and return its appointment_id."""
+    conn = cursor = None
+    try:
+        conn = get_db_connection(DB_CONFIG)
+        cursor = conn.cursor()
+        cursor.execute(
+            "INSERT INTO appointments (patient_id, doctor_id, slot_id, reason, status) "
+            "VALUES (%s, %s, %s, %s, 'CONFIRMED')",
+            (patient_id, doctor_id, slot_id, reason),
+        )
+        conn.commit()
+        return cursor.lastrowid
+    finally:
+        if cursor:
+            cursor.close()
+        if conn and conn.is_connected():
+            conn.close()
+
+
+def update_appointment_status(appointment_id, status):
+    """Update status on an existing appointment in our own appointments table."""
+    conn = cursor = None
+    try:
+        conn = get_db_connection(DB_CONFIG)
+        cursor = conn.cursor()
+        cursor.execute(
+            "UPDATE appointments SET status = %s WHERE appointment_id = %s",
+            (status, appointment_id),
+        )
+        conn.commit()
+    finally:
+        if cursor:
+            cursor.close()
+        if conn and conn.is_connected():
+            conn.close()
+
+
+def release_slot_best_effort(slot_id):
+    """Attempt to release a reserved slot during compensation."""
+    try:
+        requests.put(
+            f"{DOCTOR_SERVICE_URL}/api/slots/{slot_id}/release",
+            timeout=REQUEST_TIMEOUT,
+        )
+    except requests.exceptions.RequestException:
+        pass
+
+
+@app.post("/api/appointments/book")
+def book_appointment():
+    # Step 1: Validate request body
+    parsed, err = validate_booking_body(request.get_json(silent=True))
+    if err:
+        return err
+    patient_id, doctor_id, slot_id, reason = parsed
+
+    # Step 2: Verify patient exists
+    patient_resp = call_service("GET", f"{PATIENT_SERVICE_URL}/api/patients/{patient_id}")
+    if patient_resp.status_code == 404:
+        return error_response("NOT_FOUND", f"Patient {patient_id} not found", 404)
+    if patient_resp.status_code != 200:
+        raise ServiceUnavailable()
+
+    # Step 3: Verify slot exists and belongs to the requested doctor
+    slot_resp = call_service("GET", f"{DOCTOR_SERVICE_URL}/api/slots/{slot_id}")
+    if slot_resp.status_code == 404:
+        return error_response("NOT_FOUND", f"Slot {slot_id} not found", 404)
+    if slot_resp.status_code != 200:
+        raise ServiceUnavailable()
+    slot = parse_json_dict(slot_resp)
+    if slot.get("doctor_id") != doctor_id:
+        return error_response(
+            "VALIDATION_ERROR",
+            f"Slot {slot_id} does not belong to doctor {doctor_id}",
+            400,
+        )
+
+    # Step 4: Atomically reserve the slot
+    reserve_resp = call_service("PUT", f"{DOCTOR_SERVICE_URL}/api/slots/{slot_id}/reserve")
+    if reserve_resp.status_code == 409:
+        return error_response("SLOT_NOT_AVAILABLE", f"Slot {slot_id} is already booked", 409)
+    if reserve_resp.status_code == 404:
+        return error_response("NOT_FOUND", f"Slot {slot_id} not found", 404)
+    if reserve_resp.status_code != 200:
+        raise ServiceUnavailable()
+
+    # Step 5: Insert appointment with status='CONFIRMED'
+    try:
+        appointment_id = insert_appointment(patient_id, doctor_id, slot_id, reason)
+    except mysql.connector.Error:
+        release_slot_best_effort(slot_id)
+        raise
+
+    # Step 6: Create invoice in Billing Service (compensate on any failure)
+    invoice_data = None
+    try:
+        billing_resp = requests.post(
+            f"{BILLING_SERVICE_URL}/api/billing/invoices",
+            json={
+                "appointment_id": appointment_id,
+                "patient_id": patient_id,
+                "doctor_id": doctor_id,
+            },
+            timeout=REQUEST_TIMEOUT,
+        )
+        if billing_resp.status_code == 201:
+            parsed_invoice = billing_resp.json()
+            if isinstance(parsed_invoice, dict) and all(
+                k in parsed_invoice for k in ("total", "insurance_covered", "booking_fee")
+            ):
+                invoice_data = parsed_invoice
+    except (requests.exceptions.RequestException, ValueError):
+        invoice_data = None
+
+    if invoice_data is None:
+        release_slot_best_effort(slot_id)
+        update_appointment_status(appointment_id, "CANCELLED")
+        return error_response(
+            "SERVICE_UNAVAILABLE",
+            "Billing service is unavailable; booking has been cancelled",
+            503,
+        )
+
+    # Step 7: Trigger notification (never fail or roll back the booking)
+    notification_status = "FAILED"
+    try:
+        notify_resp = requests.post(
+            f"{NOTIFICATION_SERVICE_URL}/api/notifications/send",
+            json={"appointment_id": appointment_id, "type": "CONFIRMED"},
+            timeout=REQUEST_TIMEOUT,
+        )
+        if notify_resp.status_code == 201:
+            notification_status = "SENT"
+    except requests.exceptions.RequestException:
+        notification_status = "FAILED"
+
+    # Step 8: Fetch doctor details and return 201
+    doctor_resp = call_service("GET", f"{DOCTOR_SERVICE_URL}/api/doctors/{doctor_id}")
+    if doctor_resp.status_code == 404:
+        return error_response("NOT_FOUND", f"Doctor {doctor_id} not found", 404)
+    if doctor_resp.status_code != 200:
+        raise ServiceUnavailable()
+    doctor_data = parse_json_dict(doctor_resp)
+
+    return jsonify({
+        "appointment_id": appointment_id,
+        "status": "CONFIRMED",
+        "doctor": {
+            "doctor_id": doctor_data.get("doctor_id", doctor_id),
+            "name": doctor_data.get("name"),
+            "room": doctor_data.get("room"),
+        },
+        "slot": {
+            "slot_id": slot.get("slot_id", slot_id),
+            "slot_date": slot.get("slot_date"),
+            "start_time": slot.get("start_time"),
+        },
+        "invoice": {
+            "total": round(float(invoice_data["total"]), 2),
+            "insurance_covered": round(float(invoice_data["insurance_covered"]), 2),
+            "booking_fee": round(float(invoice_data["booking_fee"]), 2),
+        },
+        "notification": notification_status,
+    }), 201
 
 
 if __name__ == "__main__":
