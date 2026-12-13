@@ -23,8 +23,8 @@ LOYALTY_DISCOUNT = 0.10
 # MySQL database configuration is imported from db_config
 
 # Other microservices
-DOCTOR_SERVICE_URL = "http://localhost:5002"
-PATIENT_SERVICE_URL = "http://localhost:5004"
+DOCTOR_SERVICE_URL = "http://127.0.0.1:5002"
+PATIENT_SERVICE_URL = "http://127.0.0.1:5004"
 
 # Timeout in seconds
 REQUEST_TIMEOUT = 3

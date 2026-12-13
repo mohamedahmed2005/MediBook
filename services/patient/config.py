@@ -13,8 +13,8 @@ SERVICE_PORT = 5004
 # Your team number T from the team registration. Replace 0 with your number.
 TEAM_NUMBER = 3
 
-BILLING_SERVICE_URL = "http://localhost:5003"
-APPOINTMENT_SERVICE_URL = "http://localhost:5001"
+BILLING_SERVICE_URL = "http://127.0.0.1:5003"
+APPOINTMENT_SERVICE_URL = "http://127.0.0.1:5001"
 
 # Timeout in seconds for every call to another service
 REQUEST_TIMEOUT = 3

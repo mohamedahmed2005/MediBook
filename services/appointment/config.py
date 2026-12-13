@@ -18,10 +18,10 @@ TEAM_NUMBER = 3
 
 from db_config import DB_CONFIG
 
-DOCTOR_SERVICE_URL = f"http://localhost:{doctor_config.SERVICE_PORT}"
-BILLING_SERVICE_URL = f"http://localhost:{billing_config.SERVICE_PORT}"
-PATIENT_SERVICE_URL = f"http://localhost:{patient_config.SERVICE_PORT}"
-NOTIFICATION_SERVICE_URL = f"http://localhost:{notification_config.SERVICE_PORT}"
+DOCTOR_SERVICE_URL = f"http://127.0.0.1:{doctor_config.SERVICE_PORT}"
+BILLING_SERVICE_URL = f"http://127.0.0.1:{billing_config.SERVICE_PORT}"
+PATIENT_SERVICE_URL = f"http://127.0.0.1:{patient_config.SERVICE_PORT}"
+NOTIFICATION_SERVICE_URL = f"http://127.0.0.1:{notification_config.SERVICE_PORT}"
 
 # Timeout in seconds for every call to another service
 REQUEST_TIMEOUT = 3

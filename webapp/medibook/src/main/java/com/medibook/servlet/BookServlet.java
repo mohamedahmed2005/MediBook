@@ -78,6 +78,7 @@ public class BookServlet extends HttpServlet {
     @Override
     protected void doPost(HttpServletRequest request, HttpServletResponse response)
             throws ServletException, IOException {
+        request.setCharacterEncoding("UTF-8");
 
         HttpSession session = request.getSession(false);
 
@@ -89,26 +90,34 @@ public class BookServlet extends HttpServlet {
         String doctorId = request.getParameter("doctor_id");
         String slotId = request.getParameter("slot_id");
         String insurancePlan = request.getParameter("insurance_plan");
-        String notes = request.getParameter("notes");
+        String reason = request.getParameter("reason");
+        if (reason == null || reason.isBlank()) {
+            reason = request.getParameter("notes");
+        }
+        if (reason == null || reason.isBlank()) {
+            reason = "General consultation";
+        } else {
+            reason = reason.trim();
+            if (reason.length() > 255) {
+                reason = reason.substring(0, 255);
+            }
+        }
 
         Object patientId = session.getAttribute("patient_id");
 
         JSONObject payload = new JSONObject();
-        payload.put("patient_id", patientId);
+        payload.put("patient_id", parseIntOrZero(patientId != null ? patientId.toString() : null));
         payload.put("doctor_id", parseIntOrZero(doctorId));
         payload.put("slot_id", parseIntOrZero(slotId));
+        payload.put("reason", reason);
 
         if (insurancePlan != null && !insurancePlan.isBlank()) {
             payload.put("insurance_plan", insurancePlan.trim());
         }
 
-        if (notes != null && !notes.isBlank()) {
-            payload.put("notes", notes.trim());
-        }
-
         try {
             ApiResponse apiRes = ApiClient.postJson(
-                    AppConfig.APPOINTMENT_SERVICE_URL + "/api/appointments",
+                    AppConfig.APPOINTMENT_SERVICE_URL + "/api/appointments/book",
                     payload
             );
 
@@ -116,6 +125,9 @@ public class BookServlet extends HttpServlet {
                     apiRes.getStatusCode() < 300) {
 
                 request.setAttribute("bookingResult", apiRes.getRawBody());
+                if (apiRes.getJson() != null) {
+                    request.setAttribute("bookingJson", apiRes.getJson());
+                }
                 request.getRequestDispatcher("/confirmation.jsp")
                         .forward(request, response);
                 return;
@@ -123,8 +135,11 @@ public class BookServlet extends HttpServlet {
 
             request.setAttribute(
                     "errorMessage",
-                    "Booking failed (" + apiRes.getStatusCode() + "): "
-                            + apiRes.getRawBody()
+                    ApiClient.extractErrorMessage(
+                            apiRes,
+                            "Booking failed (" + apiRes.getStatusCode() + "): "
+                                    + apiRes.getRawBody()
+                    )
             );
 
         } catch (InterruptedException e) {
