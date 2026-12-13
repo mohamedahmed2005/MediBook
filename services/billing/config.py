@@ -1,5 +1,12 @@
 
 import os
+import sys
+
+SERVICES_DIR = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+if SERVICES_DIR not in sys.path:
+    sys.path.insert(0, SERVICES_DIR)
+
+from db_config import DB_CONFIG
 
 SERVICE_NAME = "Billing Service"
 SERVICE_PORT = 5003
@@ -13,14 +20,7 @@ BOOKING_FEE = 20 + TEAM_NUMBER
 LOYALTY_THRESHOLD = 3 + (TEAM_NUMBER % 3)
 LOYALTY_DISCOUNT = 0.10
 
-# MySQL database configuration
-DB_CONFIG = {
-    "host": os.environ.get("MEDIBOOK_DB_HOST", "localhost"),
-    "port": int(os.environ.get("MEDIBOOK_DB_PORT", "3306")),
-    "user": os.environ.get("MEDIBOOK_DB_USER", "clinic_user"),
-    "password": os.environ.get("MEDIBOOK_DB_PASSWORD", ""),
-    "database": os.environ.get("MEDIBOOK_DB_NAME", "clinic_system"),
-}
+# MySQL database configuration is imported from db_config
 
 # Other microservices
 DOCTOR_SERVICE_URL = "http://localhost:5002"

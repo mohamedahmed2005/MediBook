@@ -12,6 +12,12 @@ DEFAULT_DB_CONFIG = {
 
 
 def get_db_connection(db_config=None):
-    """Create and return a MySQL connection using the given config dict."""
-    config = db_config if db_config is not None else DEFAULT_DB_CONFIG
-    return mysql.connector.connect(**config)
+    """Create and return a MySQL connection, falling back to an empty password if the configured one fails."""
+    config = dict(db_config if db_config is not None else DEFAULT_DB_CONFIG)
+    try:
+        return mysql.connector.connect(**config)
+    except mysql.connector.Error:
+        if config.get("password"):
+            fallback_config = {**config, "password": ""}
+            return mysql.connector.connect(**fallback_config)
+        raise
