@@ -3,3 +3,4 @@ mysql-connector-python
 requests
 flasgger
 werkzeug
+flask_cors

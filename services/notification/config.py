@@ -10,9 +10,19 @@ from db_config import DB_CONFIG
 SERVICE_NAME = "Notification Service"
 SERVICE_PORT = 5005
 
-# Your team number T from the team registration. Replace 0 with your number.
 TEAM_NUMBER = 3
+CLINIC_NAME = f"MediBook-{TEAM_NUMBER}"
 
-
-# Timeout in seconds for every call to another service
 REQUEST_TIMEOUT = 3
+APPOINTMENT_SERVICE_URL = os.environ.get(
+    "MEDIBOOK_APPOINTMENT_SERVICE_URL", "http://127.0.0.1:5001"
+)
+DOCTOR_SERVICE_URL = os.environ.get(
+    "MEDIBOOK_DOCTOR_SERVICE_URL", "http://127.0.0.1:5002"
+)
+BILLING_SERVICE_URL = os.environ.get(
+    "MEDIBOOK_BILLING_SERVICE_URL", "http://127.0.0.1:5003"
+)
+PATIENT_SERVICE_URL = os.environ.get(
+    "MEDIBOOK_PATIENT_SERVICE_URL", "http://127.0.0.1:5004"
+)
