@@ -1,0 +1,319 @@
+{
+  "info": {
+    "_postman_id": "medibook-soa-phase2-collection",
+    "name": "MediBook SOA - Complete API Collection",
+    "description": "Complete Postman collection for MediBook SOA Project (Phase 1 & Phase 2): Patient, Doctor, Billing, Appointment, and Notification Services.",
+    "schema": "https://schema.getpostman.com/json/collection/v2.1.0/collection.json"
+  },
+  "item": [
+    {
+      "name": "1. Patient Service (5004)",
+      "item": [
+        {
+          "name": "Health Check",
+          "request": {
+            "method": "GET",
+            "url": "{{patient_url}}/health"
+          }
+        },
+        {
+          "name": "Register Patient",
+          "request": {
+            "method": "POST",
+            "header": [{ "key": "Content-Type", "value": "application/json" }],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"name\": \"Ahmed Ali\",\n  \"email\": \"ahmed@example.com\",\n  \"password\": \"secret123\",\n  \"phone\": \"01012345678\",\n  \"insurance_plan\": \"GOLD\"\n}"
+            },
+            "url": "{{patient_url}}/api/patients/register"
+          }
+        },
+        {
+          "name": "Login Patient",
+          "request": {
+            "method": "POST",
+            "header": [{ "key": "Content-Type", "value": "application/json" }],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"email\": \"ahmed@example.com\",\n  \"password\": \"secret123\"\n}"
+            },
+            "url": "{{patient_url}}/api/patients/login"
+          }
+        },
+        {
+          "name": "Get Patient by ID",
+          "request": {
+            "method": "GET",
+            "url": "{{patient_url}}/api/patients/1"
+          }
+        },
+        {
+          "name": "Get Patient Appointments",
+          "request": {
+            "method": "GET",
+            "url": "{{patient_url}}/api/patients/1/appointments"
+          }
+        },
+        {
+          "name": "Update Patient Visits",
+          "request": {
+            "method": "PUT",
+            "header": [{ "key": "Content-Type", "value": "application/json" }],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"increment\": 1\n}"
+            },
+            "url": "{{patient_url}}/api/patients/1/visits"
+          }
+        }
+      ]
+    },
+    {
+      "name": "2. Doctor Service (5002)",
+      "item": [
+        {
+          "name": "Health Check",
+          "request": {
+            "method": "GET",
+            "url": "{{doctor_url}}/health"
+          }
+        },
+        {
+          "name": "Get All Doctors",
+          "request": {
+            "method": "GET",
+            "url": "{{doctor_url}}/api/doctors"
+          }
+        },
+        {
+          "name": "Create Doctor",
+          "request": {
+            "method": "POST",
+            "header": [{ "key": "Content-Type", "value": "application/json" }],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"name\": \"Dr. Sara Hassan\",\n  \"specialty\": \"Cardiology\",\n  \"consultation_fee\": 300.0\n}"
+            },
+            "url": "{{doctor_url}}/api/doctors"
+          }
+        },
+        {
+          "name": "Get Doctor by ID",
+          "request": {
+            "method": "GET",
+            "url": "{{doctor_url}}/api/doctors/1"
+          }
+        },
+        {
+          "name": "Update Doctor",
+          "request": {
+            "method": "PUT",
+            "header": [{ "key": "Content-Type", "value": "application/json" }],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"consultation_fee\": 350.0\n}"
+            },
+            "url": "{{doctor_url}}/api/doctors/1"
+          }
+        },
+        {
+          "name": "Delete Doctor",
+          "request": {
+            "method": "DELETE",
+            "url": "{{doctor_url}}/api/doctors/1"
+          }
+        },
+        {
+          "name": "Get Doctor Slots",
+          "request": {
+            "method": "GET",
+            "url": "{{doctor_url}}/api/doctors/1/slots"
+          }
+        },
+        {
+          "name": "Create Doctor Slot",
+          "request": {
+            "method": "POST",
+            "header": [{ "key": "Content-Type", "value": "application/json" }],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"slot_date\": \"2026-12-20\",\n  \"start_time\": \"10:00\",\n  \"end_time\": \"10:30\"\n}"
+            },
+            "url": "{{doctor_url}}/api/doctors/1/slots"
+          }
+        },
+        {
+          "name": "Get Slot by ID",
+          "request": {
+            "method": "GET",
+            "url": "{{doctor_url}}/api/slots/1"
+          }
+        },
+        {
+          "name": "Reserve Slot",
+          "request": {
+            "method": "PUT",
+            "url": "{{doctor_url}}/api/slots/1/reserve"
+          }
+        },
+        {
+          "name": "Release Slot",
+          "request": {
+            "method": "PUT",
+            "url": "{{doctor_url}}/api/slots/1/release"
+          }
+        },
+        {
+          "name": "Delete Slot",
+          "request": {
+            "method": "DELETE",
+            "url": "{{doctor_url}}/api/slots/1"
+          }
+        }
+      ]
+    },
+    {
+      "name": "3. Billing Service (5003)",
+      "item": [
+        {
+          "name": "Health Check",
+          "request": {
+            "method": "GET",
+            "url": "{{billing_url}}/health"
+          }
+        },
+        {
+          "name": "Get Insurance Plans",
+          "request": {
+            "method": "GET",
+            "url": "{{billing_url}}/api/billing/plans"
+          }
+        },
+        {
+          "name": "Get Insurance Plan by Code",
+          "request": {
+            "method": "GET",
+            "url": "{{billing_url}}/api/billing/plans/GOLD"
+          }
+        },
+        {
+          "name": "Calculate Quote",
+          "request": {
+            "method": "POST",
+            "header": [{ "key": "Content-Type", "value": "application/json" }],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"doctor_id\": 1,\n  \"patient_id\": 1,\n  \"consultation_fee\": 300.0,\n  \"insurance_plan\": \"GOLD\"\n}"
+            },
+            "url": "{{billing_url}}/api/billing/quote"
+          }
+        },
+        {
+          "name": "Create Invoice",
+          "request": {
+            "method": "POST",
+            "header": [{ "key": "Content-Type", "value": "application/json" }],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"appointment_id\": 1,\n  \"patient_id\": 1,\n  \"doctor_id\": 1,\n  \"total_amount\": 300.0,\n  \"insurance_discount\": 60.0,\n  \"final_amount\": 240.0\n}"
+            },
+            "url": "{{billing_url}}/api/billing/invoices"
+          }
+        },
+        {
+          "name": "Get Invoice by Appointment ID",
+          "request": {
+            "method": "GET",
+            "url": "{{billing_url}}/api/billing/invoices/1"
+          }
+        }
+      ]
+    },
+    {
+      "name": "4. Appointment Service (5001)",
+      "item": [
+        {
+          "name": "Health Check",
+          "request": {
+            "method": "GET",
+            "url": "{{appointment_url}}/health"
+          }
+        },
+        {
+          "name": "Book Appointment",
+          "request": {
+            "method": "POST",
+            "header": [{ "key": "Content-Type", "value": "application/json" }],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"patient_id\": 1,\n  \"doctor_id\": 1,\n  \"slot_id\": 1,\n  \"insurance_plan\": \"GOLD\"\n}"
+            },
+            "url": "{{appointment_url}}/api/appointments/book"
+          }
+        },
+        {
+          "name": "Get Appointments (by patient_id)",
+          "request": {
+            "method": "GET",
+            "url": {
+              "raw": "{{appointment_url}}/api/appointments?patient_id=1",
+              "host": ["{{appointment_url}}"],
+              "path": ["api", "appointments"],
+              "query": [{ "key": "patient_id", "value": "1" }]
+            }
+          }
+        },
+        {
+          "name": "Get Appointment by ID",
+          "request": {
+            "method": "GET",
+            "url": "{{appointment_url}}/api/appointments/1"
+          }
+        }
+      ]
+    },
+    {
+      "name": "5. Notification Service (5005)",
+      "item": [
+        {
+          "name": "Health Check",
+          "request": {
+            "method": "GET",
+            "url": "{{notification_url}}/health"
+          }
+        },
+        {
+          "name": "Send Notification",
+          "request": {
+            "method": "POST",
+            "header": [{ "key": "Content-Type", "value": "application/json" }],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"appointment_id\": 1,\n  \"patient_id\": 1,\n  \"recipient\": \"ahmed@example.com\",\n  \"message\": \"Your appointment is confirmed.\"\n}"
+            },
+            "url": "{{notification_url}}/api/notifications/send"
+          }
+        },
+        {
+          "name": "Get Notifications",
+          "request": {
+            "method": "GET",
+            "url": {
+              "raw": "{{notification_url}}/api/notifications?appointment_id=1",
+              "host": ["{{notification_url}}"],
+              "path": ["api", "notifications"],
+              "query": [{ "key": "appointment_id", "value": "1" }]
+            }
+          }
+        }
+      ]
+    }
+  ],
+  "variable": [
+    { "key": "appointment_url", "value": "http://127.0.0.1:5001" },
+    { "key": "doctor_url", "value": "http://127.0.0.1:5002" },
+    { "key": "billing_url", "value": "http://127.0.0.1:5003" },
+    { "key": "patient_url", "value": "http://127.0.0.1:5004" },
+    { "key": "notification_url", "value": "http://127.0.0.1:5005" }
+  ]
+}
