@@ -557,5 +557,94 @@ def complete_appointment(appointment_id):
     return jsonify(serialize_appointment(updated)), 200
 
 
+def update_appointment_slot(appointment_id, old_slot_id, new_slot_id):
+    """Move a CONFIRMED appointment to a new slot. Returns True if one row changed."""
+    conn = cursor = None
+    try:
+        conn = get_db_connection(DB_CONFIG)
+        cursor = conn.cursor()
+        cursor.execute(
+            "UPDATE appointments SET slot_id = %s "
+            "WHERE appointment_id = %s AND slot_id = %s AND status = 'CONFIRMED'",
+            (new_slot_id, appointment_id, old_slot_id),
+        )
+        conn.commit()
+        return cursor.rowcount == 1
+    finally:
+        if cursor:
+            cursor.close()
+        if conn and conn.is_connected():
+            conn.close()
+
+
+@app.put("/api/appointments/<int:appointment_id>/reschedule")
+def reschedule_appointment(appointment_id):
+    data = request.get_json(silent=True)
+    if not isinstance(data, dict):
+        return error_response("VALIDATION_ERROR", "Request body must be a JSON object", 400)
+
+    new_slot_id = data.get("new_slot_id")
+    if type(new_slot_id) is not int or new_slot_id <= 0:
+        return error_response("VALIDATION_ERROR", "new_slot_id must be a positive integer", 400)
+
+    appointment = get_appointment_record(appointment_id)
+    if appointment is None:
+        return error_response("NOT_FOUND", f"Appointment {appointment_id} not found", 404)
+    if appointment["status"] != "CONFIRMED":
+        return error_response("INVALID_STATUS", f"Appointment {appointment_id} is not confirmed", 409)
+
+    old_slot_id = appointment["slot_id"]
+    if new_slot_id == old_slot_id:
+        return error_response("VALIDATION_ERROR", "new_slot_id must differ from the current slot", 400)
+
+    # Check the new slot exists and belongs to the same doctor
+    slot_resp = call_service("GET", f"{DOCTOR_SERVICE_URL}/api/slots/{new_slot_id}")
+    if slot_resp.status_code == 404:
+        return error_response("NOT_FOUND", f"Slot {new_slot_id} not found", 404)
+    if slot_resp.status_code != 200:
+        raise ServiceUnavailable()
+    slot = parse_json_dict(slot_resp)
+    if slot.get("doctor_id") != appointment["doctor_id"]:
+        return error_response("VALIDATION_ERROR", "Reschedule is only allowed with the same doctor", 400)
+
+    # Step 1: reserve the new slot first
+    reserve_resp = call_service("PUT", f"{DOCTOR_SERVICE_URL}/api/slots/{new_slot_id}/reserve")
+    if reserve_resp.status_code == 409:
+        return error_response("SLOT_NOT_AVAILABLE", f"Slot {new_slot_id} is already booked", 409)
+    if reserve_resp.status_code == 404:
+        return error_response("NOT_FOUND", f"Slot {new_slot_id} not found", 404)
+    if reserve_resp.status_code != 200:
+        raise ServiceUnavailable()
+
+    # Step 2: release the old slot (undo step 1 if this fails)
+    try:
+        release_resp = call_service("PUT", f"{DOCTOR_SERVICE_URL}/api/slots/{old_slot_id}/release")
+        if release_resp.status_code != 200:
+            raise ServiceUnavailable()
+    except ServiceUnavailable:
+        release_slot_best_effort(new_slot_id)
+        raise
+
+    # Step 3: point the appointment at the new slot (undo both slot changes if this fails)
+    try:
+        moved = update_appointment_slot(appointment_id, old_slot_id, new_slot_id)
+    except mysql.connector.Error:
+        moved = False
+        restore_slot_best_effort(old_slot_id)
+        release_slot_best_effort(new_slot_id)
+        raise
+    if not moved:
+        restore_slot_best_effort(old_slot_id)
+        release_slot_best_effort(new_slot_id)
+        return error_response("INVALID_STATUS", "Appointment changed while rescheduling", 409)
+
+    # Step 4: notify (never fails the reschedule). Invoice does not change.
+    notify_best_effort(appointment_id, "RESCHEDULED")
+
+    updated = get_appointment_record(appointment_id)
+    if updated is None:
+        raise ServiceUnavailable()
+    return jsonify(serialize_appointment(updated)), 200
+
 if __name__ == "__main__":
     app.run(host="127.0.0.1", port=SERVICE_PORT, debug=True)

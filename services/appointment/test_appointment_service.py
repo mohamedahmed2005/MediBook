@@ -544,6 +544,52 @@ class AppointmentBookTestCase(unittest.TestCase):
         self.assertEqual(repeated.status_code, 409)
         self.assertEqual(repeated.get_json()["error"]["code"], "INVALID_STATUS")
 
+    def _insert_reschedule_appointment(self, status="CONFIRMED"):
+        """Appointment on slot 2 for doctor 1 with patient 3."""
+        return self._insert_appointment(status=status)
+
+    def _reschedule_responses(self, overrides=None):
+        """Fake responses for reschedule: slot 2 is current, slot 3 is the new slot."""
+        overrides = overrides or {}
+        recorded_calls = []
+
+        def fake_request(method, url, **kwargs):
+            recorded_calls.append((method, url, kwargs))
+            key = (method.upper(), url)
+            if key in overrides:
+                result = overrides[key]
+                if isinstance(result, Exception):
+                    raise result
+                return result(kwargs) if callable(result) else result
+
+            if url == f"{config.DOCTOR_SERVICE_URL}/api/slots/3" and method == "GET":
+                return _FakeResponse(200, {
+                    "slot_id": 3, "doctor_id": 1,
+                    "slot_date": "2026-12-28", "start_time": "11:00",
+                    "status": "AVAILABLE",
+                })
+            if url == f"{config.DOCTOR_SERVICE_URL}/api/slots/3/reserve" and method == "PUT":
+                return _FakeResponse(200, {"slot_id": 3, "status": "BOOKED"})
+            if url == f"{config.DOCTOR_SERVICE_URL}/api/slots/2/release" and method == "PUT":
+                return _FakeResponse(200, {"slot_id": 2, "status": "AVAILABLE"})
+            if url == f"{config.DOCTOR_SERVICE_URL}/api/slots/2/reserve" and method == "PUT":
+                return _FakeResponse(200, {"slot_id": 2, "status": "BOOKED"})
+            if url == f"{config.DOCTOR_SERVICE_URL}/api/slots/3/release" and method == "PUT":
+                return _FakeResponse(200, {"slot_id": 3, "status": "AVAILABLE"})
+            if url == f"{config.NOTIFICATION_SERVICE_URL}/api/notifications/send" and method == "POST":
+                return _FakeResponse(201, {"logged": 2})
+            raise AssertionError(f"Unexpected call: {method} {url}")
+
+        return fake_request, recorded_calls
+
+    def _reschedule(self, appointment_id, body, fake_req):
+        with patch.object(appointment_app.requests, "request", side_effect=fake_req), \
+             patch.object(appointment_app.requests, "post", side_effect=lambda u, **kw: fake_req("POST", u, **kw)), \
+             patch.object(appointment_app.requests, "put", side_effect=lambda u, **kw: fake_req("PUT", u, **kw)):
+            return self.client.put(
+                f"/api/appointments/{appointment_id}/reschedule",
+                json=body,
+            )
 
 if __name__ == "__main__":
     unittest.main(verbosity=2)

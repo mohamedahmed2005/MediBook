@@ -1,7 +1,7 @@
 {
   "info": {
-    "_postman_id": "medibook-t-soa-collection",
-    "name": "medibook-T",
+    "_postman_id": "medibook-3-soa-collection",
+    "name": "medibook-3",
     "description": "MediBook SOA API Collection — one request per endpoint plus error & edge cases.",
     "schema": "https://schema.getpostman.com/json/collection/v2.1.0/collection.json"
   },
@@ -274,6 +274,78 @@
         {
           "name": "GET /api/appointments/:id (404 Not Found)",
           "request": { "method": "GET", "url": "{{appointment_url}}/api/appointments/99999" }
+        }, 
+        {
+          "name": "PUT /api/appointments/:id/reschedule (200)",
+          "request": {
+            "method": "PUT",
+            "header": [{ "key": "Content-Type", "value": "application/json" }],
+            "body": { "mode": "raw", "raw": "{\n  \"new_slot_id\": 2\n}" },
+            "url": "{{appointment_url}}/api/appointments/1/reschedule"
+          }
+        },
+        {
+          "name": "PUT /api/appointments/:id/reschedule (400 missing new_slot_id)",
+          "request": {
+            "method": "PUT",
+            "header": [{ "key": "Content-Type", "value": "application/json" }],
+            "body": { "mode": "raw", "raw": "{}" },
+            "url": "{{appointment_url}}/api/appointments/1/reschedule"
+          }
+        },
+        {
+          "name": "PUT /api/appointments/:id/reschedule (400 invalid new_slot_id)",
+          "request": {
+            "method": "PUT",
+            "header": [{ "key": "Content-Type", "value": "application/json" }],
+            "body": { "mode": "raw", "raw": "{\n  \"new_slot_id\": \"abc\"\n}" },
+            "url": "{{appointment_url}}/api/appointments/1/reschedule"
+          }
+        },
+        {
+          "name": "PUT /api/appointments/:id/reschedule (400 same slot)",
+          "request": {
+            "method": "PUT",
+            "header": [{ "key": "Content-Type", "value": "application/json" }],
+            "body": { "mode": "raw", "raw": "{\n  \"new_slot_id\": 2\n}" },
+            "url": "{{appointment_url}}/api/appointments/1/reschedule"
+          }
+        },
+        {
+          "name": "PUT /api/appointments/:id/reschedule (404 appointment not found)",
+          "request": {
+            "method": "PUT",
+            "header": [{ "key": "Content-Type", "value": "application/json" }],
+            "body": { "mode": "raw", "raw": "{\n  \"new_slot_id\": 3\n}" },
+            "url": "{{appointment_url}}/api/appointments/99999/reschedule"
+          }
+        },
+        {
+          "name": "PUT /api/appointments/:id/reschedule (404 new slot not found)",
+          "request": {
+            "method": "PUT",
+            "header": [{ "key": "Content-Type", "value": "application/json" }],
+            "body": { "mode": "raw", "raw": "{\n  \"new_slot_id\": 99999\n}" },
+            "url": "{{appointment_url}}/api/appointments/1/reschedule"
+          }
+        },
+        {
+          "name": "PUT /api/appointments/:id/reschedule (409 new slot already booked)",
+          "request": {
+            "method": "PUT",
+            "header": [{ "key": "Content-Type", "value": "application/json" }],
+            "body": { "mode": "raw", "raw": "{\n  \"new_slot_id\": 3\n}" },
+            "url": "{{appointment_url}}/api/appointments/1/reschedule"
+          }
+        },
+        {
+          "name": "PUT /api/appointments/:id/reschedule (409 cancelled appointment)",
+          "request": {
+            "method": "PUT",
+            "header": [{ "key": "Content-Type", "value": "application/json" }],
+            "body": { "mode": "raw", "raw": "{\n  \"new_slot_id\": 4\n}" },
+            "url": "{{appointment_url}}/api/appointments/2/reschedule"
+          }
         }
       ]
     },
