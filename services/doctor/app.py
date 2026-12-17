@@ -1,3 +1,5 @@
+"""Serve doctor records and safely reserve or release appointment slots."""
+
 from datetime import datetime
 from decimal import Decimal, InvalidOperation, ROUND_HALF_UP
 from pathlib import Path

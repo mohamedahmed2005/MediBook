@@ -1,3 +1,5 @@
+"""Format appointment email/SMS messages and persist both notification logs."""
+
 import os
 import sys
 from datetime import datetime

@@ -1,3 +1,5 @@
+"""Calculate billing quotes and manage invoice creation and cancellation."""
+
 import sys
 from pathlib import Path
 from decimal import Decimal, ROUND_HALF_UP
@@ -202,6 +204,9 @@ def index():
             "GET /health",
             "GET /api/billing/plans",
             "GET /api/billing/plans/<plan_code>",
+            "POST /api/billing/invoices",
+            "GET /api/billing/invoices/<appointment_id>",
+            "PUT /api/billing/invoices/<appointment_id>/cancel",
         ],
     }), 200
 
@@ -496,6 +501,64 @@ def get_invoice(appointment_id):
         if cursor is not None:
             cursor.close()
 
+        if conn is not None and conn.is_connected():
+            conn.close()
+
+
+@app.route(
+    "/api/billing/invoices/<int:appointment_id>/cancel", methods=["PUT"]
+)
+def cancel_invoice(appointment_id):
+    """Cancel an issued invoice using a conditional status update."""
+    if appointment_id <= 0:
+        return error_response(
+            "VALIDATION_ERROR",
+            "appointment_id must be a positive integer",
+            400,
+        )
+
+    conn = None
+    cursor = None
+    try:
+        conn = get_db_connection()
+        cursor = conn.cursor(dictionary=True)
+        cursor.execute(
+            "SELECT status FROM invoices WHERE appointment_id = %s",
+            (appointment_id,),
+        )
+        invoice = cursor.fetchone()
+        if invoice is None:
+            return error_response("NOT_FOUND", "Invoice not found", 404)
+        if invoice["status"] != "ISSUED":
+            return error_response(
+                "INVALID_STATUS", "Invoice is not issued", 409
+            )
+
+        cursor.execute(
+            "UPDATE invoices SET status = 'CANCELLED' "
+            "WHERE appointment_id = %s AND status = 'ISSUED'",
+            (appointment_id,),
+        )
+        if cursor.rowcount != 1:
+            conn.rollback()
+            return error_response(
+                "INVALID_STATUS", "Invoice is not issued", 409
+            )
+        conn.commit()
+        return jsonify(
+            {"appointment_id": appointment_id, "status": "CANCELLED"}
+        ), 200
+    except mysql.connector.Error:
+        if conn is not None:
+            conn.rollback()
+        return error_response(
+            "SERVICE_UNAVAILABLE",
+            "Database service is temporarily unavailable",
+            503,
+        )
+    finally:
+        if cursor is not None:
+            cursor.close()
         if conn is not None and conn.is_connected():
             conn.close()
 
