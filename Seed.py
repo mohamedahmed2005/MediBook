@@ -1,6 +1,8 @@
 import os
 import sys
 
+from werkzeug.security import generate_password_hash
+
 ROOT_DIR = os.path.dirname(os.path.abspath(__file__))
 COMMON_DIR = os.path.join(ROOT_DIR, "Common")
 
@@ -32,6 +34,12 @@ SAMPLE_INSURANCE_PLANS = [
     ("BASIC", "Basic Health", 50.00, 200.00),
     ("GOLD", "Gold Care", 80.00, 500.00),
     ("STAFF", "University Staff", 100.00, 300.00),
+]
+
+SAMPLE_PATIENTS = [
+    ("Sara Hassan", "sara.hassan@example.test", "01012345678", "DemoPass123!", "BASIC", 0),
+    ("Omar Nabil", "omar.nabil@example.test", "01023456789", "DemoPass123!", "GOLD", 4),
+    ("Mona Khaled", "mona.khaled@example.test", "01034567890", "DemoPass123!", None, 1),
 ]
 
 
@@ -90,12 +98,40 @@ def seed_insurance_plans(cursor):
             )
 
 
+def seed_patients(cursor):
+    if not table_exists(cursor, "patients"):
+        print("Skipping patients: table does not exist yet.")
+        return
+
+    for name, email, phone, password, plan_code, completed_visits in SAMPLE_PATIENTS:
+        cursor.execute(
+            "SELECT patient_id FROM patients WHERE email = %s",
+            (email,),
+        )
+        if cursor.fetchone():
+            continue
+        cursor.execute(
+            "INSERT INTO patients "
+            "(name, email, phone, password_hash, insurance_plan_code, completed_visits) "
+            "VALUES (%s, %s, %s, %s, %s, %s)",
+            (
+                name,
+                email,
+                phone,
+                generate_password_hash(password),
+                plan_code,
+                completed_visits,
+            ),
+        )
+
+
 def run_seed():
     try:
         conn = get_db_connection(DB_CONFIG)
         cursor = conn.cursor()
         seed_doctors_and_slots(cursor)
         seed_insurance_plans(cursor)
+        seed_patients(cursor)
         conn.commit()
         print("Seed data applied successfully.")
     finally:
