@@ -235,17 +235,25 @@ def insert_appointment(patient_id, doctor_id, slot_id, reason):
             conn.close()
 
 
-def update_appointment_status(appointment_id, status):
-    """Update status on an existing appointment in our own appointments table."""
+def get_appointment_record(appointment_id):
+    rows = fetch_appointments("appointment_id = %s", (appointment_id,))
+    return rows[0] if rows else None
+
+
+def update_appointment_status(appointment_id, status, expected_status=None):
+    """Update an appointment status, optionally requiring its current status."""
     conn = cursor = None
     try:
         conn = get_db_connection(DB_CONFIG)
         cursor = conn.cursor()
-        cursor.execute(
-            "UPDATE appointments SET status = %s WHERE appointment_id = %s",
-            (status, appointment_id),
-        )
+        query = "UPDATE appointments SET status = %s WHERE appointment_id = %s"
+        params = (status, appointment_id)
+        if expected_status is not None:
+            query += " AND status = %s"
+            params += (expected_status,)
+        cursor.execute(query, params)
         conn.commit()
+        return cursor.rowcount == 1
     finally:
         if cursor:
             cursor.close()
@@ -256,12 +264,82 @@ def update_appointment_status(appointment_id, status):
 def release_slot_best_effort(slot_id):
     """Attempt to release a reserved slot during compensation."""
     try:
-        requests.put(
+        response = requests.put(
             f"{DOCTOR_SERVICE_URL}/api/slots/{slot_id}/release",
             timeout=REQUEST_TIMEOUT,
         )
-    except requests.exceptions.RequestException:
-        pass
+        if response.status_code != 200:
+            app.logger.error(
+                "Could not release slot %s during compensation: HTTP %s",
+                slot_id,
+                response.status_code,
+            )
+    except requests.exceptions.RequestException as error:
+        app.logger.error(
+            "Could not release slot %s during compensation: %s", slot_id, error
+        )
+
+
+def restore_appointment_status(appointment_id, expected_status, status):
+    try:
+        if not update_appointment_status(
+            appointment_id, status, expected_status=expected_status
+        ):
+            app.logger.error(
+                "Could not restore appointment %s from %s to %s",
+                appointment_id,
+                expected_status,
+                status,
+            )
+    except mysql.connector.Error:
+        app.logger.exception(
+            "Database failure while restoring appointment %s", appointment_id
+        )
+
+
+def restore_slot_best_effort(slot_id):
+    try:
+        response = call_service(
+            "PUT", f"{DOCTOR_SERVICE_URL}/api/slots/{slot_id}/reserve"
+        )
+        if response.status_code != 200:
+            app.logger.error(
+                "Could not re-reserve slot %s during compensation: HTTP %s",
+                slot_id,
+                response.status_code,
+            )
+    except ServiceUnavailable:
+        app.logger.exception(
+            "Could not re-reserve slot %s during compensation", slot_id
+        )
+
+
+def notify_best_effort(appointment_id, notification_type):
+    try:
+        response = call_service(
+            "POST",
+            f"{NOTIFICATION_SERVICE_URL}/api/notifications/send",
+            json={"appointment_id": appointment_id, "type": notification_type},
+        )
+        if response.status_code != 201:
+            app.logger.warning(
+                "%s notification failed for appointment %s: HTTP %s",
+                notification_type,
+                appointment_id,
+                response.status_code,
+            )
+    except ServiceUnavailable:
+        app.logger.warning(
+            "%s notification failed for appointment %s",
+            notification_type,
+            appointment_id,
+            exc_info=True,
+        )
+
+
+def compensate_failed_booking(appointment_id, slot_id):
+    release_slot_best_effort(slot_id)
+    restore_appointment_status(appointment_id, "CONFIRMED", "CANCELLED")
 
 
 @app.post("/api/appointments/book")
@@ -331,8 +409,7 @@ def book_appointment():
         invoice_data = None
 
     if invoice_data is None:
-        release_slot_best_effort(slot_id)
-        update_appointment_status(appointment_id, "CANCELLED")
+        compensate_failed_booking(appointment_id, slot_id)
         return error_response(
             "SERVICE_UNAVAILABLE",
             "Billing service is unavailable; booking has been cancelled",
@@ -380,6 +457,99 @@ def book_appointment():
         },
         "notification": notification_status,
     }), 201
+
+
+@app.put("/api/appointments/<int:appointment_id>/cancel")
+def cancel_appointment(appointment_id):
+    appointment = get_appointment_record(appointment_id)
+    if appointment is None:
+        return error_response(
+            "NOT_FOUND", f"Appointment {appointment_id} not found", 404
+        )
+    if appointment["status"] != "CONFIRMED":
+        return error_response(
+            "INVALID_STATUS",
+            f"Appointment {appointment_id} is not confirmed",
+            409,
+        )
+    if not update_appointment_status(
+        appointment_id, "CANCELLED", expected_status="CONFIRMED"
+    ):
+        return error_response(
+            "INVALID_STATUS",
+            f"Appointment {appointment_id} is not confirmed",
+            409,
+        )
+
+    slot_id = appointment["slot_id"]
+    try:
+        release_response = call_service(
+            "PUT", f"{DOCTOR_SERVICE_URL}/api/slots/{slot_id}/release"
+        )
+        if release_response.status_code != 200:
+            raise ServiceUnavailable()
+    except ServiceUnavailable:
+        restore_slot_best_effort(slot_id)
+        restore_appointment_status(appointment_id, "CANCELLED", "CONFIRMED")
+        raise
+
+    try:
+        billing_response = call_service(
+            "PUT",
+            f"{BILLING_SERVICE_URL}/api/billing/invoices/{appointment_id}/cancel",
+        )
+        if billing_response.status_code != 200:
+            raise ServiceUnavailable()
+    except ServiceUnavailable:
+        restore_slot_best_effort(slot_id)
+        restore_appointment_status(appointment_id, "CANCELLED", "CONFIRMED")
+        raise
+
+    notify_best_effort(appointment_id, "CANCELLED")
+    updated = get_appointment_record(appointment_id)
+    if updated is None:
+        raise ServiceUnavailable()
+    return jsonify(serialize_appointment(updated)), 200
+
+
+@app.put("/api/appointments/<int:appointment_id>/complete")
+def complete_appointment(appointment_id):
+    appointment = get_appointment_record(appointment_id)
+    if appointment is None:
+        return error_response(
+            "NOT_FOUND", f"Appointment {appointment_id} not found", 404
+        )
+    if appointment["status"] != "CONFIRMED":
+        return error_response(
+            "INVALID_STATUS",
+            f"Appointment {appointment_id} is not confirmed",
+            409,
+        )
+    if not update_appointment_status(
+        appointment_id, "COMPLETED", expected_status="CONFIRMED"
+    ):
+        return error_response(
+            "INVALID_STATUS",
+            f"Appointment {appointment_id} is not confirmed",
+            409,
+        )
+
+    try:
+        patient_response = call_service(
+            "PUT",
+            f"{PATIENT_SERVICE_URL}/api/patients/{appointment['patient_id']}/visits",
+        )
+        if patient_response.status_code != 200:
+            raise ServiceUnavailable()
+    except ServiceUnavailable:
+        restore_appointment_status(appointment_id, "COMPLETED", "CONFIRMED")
+        raise
+
+    notify_best_effort(appointment_id, "COMPLETED")
+    updated = get_appointment_record(appointment_id)
+    if updated is None:
+        raise ServiceUnavailable()
+    return jsonify(serialize_appointment(updated)), 200
 
 
 if __name__ == "__main__":

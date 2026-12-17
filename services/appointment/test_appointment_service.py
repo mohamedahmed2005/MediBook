@@ -127,6 +127,15 @@ class AppointmentBookTestCase(unittest.TestCase):
         ).fetchall()
         return rows
 
+    def _insert_appointment(self, status="CONFIRMED"):
+        cursor = self.sqlite_conn.execute(
+            "INSERT INTO appointments (patient_id, doctor_id, slot_id, reason, status) "
+            "VALUES (3, 1, 2, 'Checkup', ?)",
+            (status,),
+        )
+        self.sqlite_conn.commit()
+        return cursor.lastrowid
+
     def _default_responses(self, overrides=None):
         overrides = overrides or {}
         recorded_calls = []
@@ -432,6 +441,108 @@ class AppointmentBookTestCase(unittest.TestCase):
             )
         self.assertEqual(resp.status_code, 503)
         self.assertEqual(resp.get_json()["error"]["code"], "SERVICE_UNAVAILABLE")
+
+    def test_cancel_releases_slot_cancels_invoice_and_ignores_notification_failure(self):
+        appointment_id = self._insert_appointment()
+        fake_req, calls = self._default_responses({
+            ("PUT", f"{config.BILLING_SERVICE_URL}/api/billing/invoices/{appointment_id}/cancel"):
+                _FakeResponse(200, {"appointment_id": appointment_id, "status": "CANCELLED"}),
+            ("POST", f"{config.NOTIFICATION_SERVICE_URL}/api/notifications/send"):
+                _FakeResponse(503),
+        })
+
+        with patch.object(appointment_app.requests, "request", side_effect=fake_req):
+            resp = self.client.put(f"/api/appointments/{appointment_id}/cancel")
+
+        self.assertEqual(resp.status_code, 200)
+        self.assertEqual(resp.get_json()["status"], "CANCELLED")
+        self.assertEqual(self._get_appointments_in_db()[0][5], "CANCELLED")
+        self.assertEqual(
+            [(method, url) for method, url, _ in calls],
+            [
+                ("PUT", f"{config.DOCTOR_SERVICE_URL}/api/slots/2/release"),
+                (
+                    "PUT",
+                    f"{config.BILLING_SERVICE_URL}/api/billing/invoices/"
+                    f"{appointment_id}/cancel",
+                ),
+                ("POST", f"{config.NOTIFICATION_SERVICE_URL}/api/notifications/send"),
+            ],
+        )
+
+    def test_cancel_billing_failure_restores_confirmed_appointment_and_slot(self):
+        appointment_id = self._insert_appointment()
+        fake_req, calls = self._default_responses({
+            ("PUT", f"{config.BILLING_SERVICE_URL}/api/billing/invoices/{appointment_id}/cancel"):
+                requests.exceptions.ConnectionError("billing down"),
+        })
+
+        with patch.object(appointment_app.requests, "request", side_effect=fake_req):
+            resp = self.client.put(f"/api/appointments/{appointment_id}/cancel")
+
+        self.assertEqual(resp.status_code, 503)
+        self.assertEqual(resp.get_json()["error"]["code"], "SERVICE_UNAVAILABLE")
+        self.assertEqual(self._get_appointments_in_db()[0][5], "CONFIRMED")
+        self.assertIn(
+            ("PUT", f"{config.DOCTOR_SERVICE_URL}/api/slots/2/reserve"),
+            [(method, url) for method, url, _ in calls],
+        )
+
+    def test_cancel_missing_appointment_and_repeated_transition(self):
+        missing = self.client.put("/api/appointments/999/cancel")
+        self.assertEqual(missing.status_code, 404)
+        self.assertEqual(missing.get_json()["error"]["code"], "NOT_FOUND")
+
+        appointment_id = self._insert_appointment(status="CANCELLED")
+        repeated = self.client.put(f"/api/appointments/{appointment_id}/cancel")
+        self.assertEqual(repeated.status_code, 409)
+        self.assertEqual(repeated.get_json()["error"]["code"], "INVALID_STATUS")
+
+    def test_complete_updates_patient_and_ignores_notification_failure(self):
+        appointment_id = self._insert_appointment()
+        fake_req, calls = self._default_responses({
+            ("PUT", f"{config.PATIENT_SERVICE_URL}/api/patients/3/visits"):
+                _FakeResponse(200, {"patient_id": 3, "completed_visits": 1}),
+            ("POST", f"{config.NOTIFICATION_SERVICE_URL}/api/notifications/send"):
+                requests.exceptions.ConnectionError("notification down"),
+        })
+
+        with patch.object(appointment_app.requests, "request", side_effect=fake_req):
+            resp = self.client.put(f"/api/appointments/{appointment_id}/complete")
+
+        self.assertEqual(resp.status_code, 200)
+        self.assertEqual(resp.get_json()["status"], "COMPLETED")
+        self.assertEqual(self._get_appointments_in_db()[0][5], "COMPLETED")
+        self.assertEqual(
+            [(method, url) for method, url, _ in calls],
+            [
+                ("PUT", f"{config.PATIENT_SERVICE_URL}/api/patients/3/visits"),
+                ("POST", f"{config.NOTIFICATION_SERVICE_URL}/api/notifications/send"),
+            ],
+        )
+
+    def test_complete_patient_failure_restores_confirmed_appointment_and_returns_503(self):
+        appointment_id = self._insert_appointment()
+        fake_req, _ = self._default_responses({
+            ("PUT", f"{config.PATIENT_SERVICE_URL}/api/patients/3/visits"):
+                _FakeResponse(503),
+        })
+
+        with patch.object(appointment_app.requests, "request", side_effect=fake_req):
+            resp = self.client.put(f"/api/appointments/{appointment_id}/complete")
+
+        self.assertEqual(resp.status_code, 503)
+        self.assertEqual(resp.get_json()["error"]["code"], "SERVICE_UNAVAILABLE")
+        self.assertEqual(self._get_appointments_in_db()[0][5], "CONFIRMED")
+
+    def test_complete_rejects_missing_or_nonconfirmed_appointment(self):
+        missing = self.client.put("/api/appointments/999/complete")
+        self.assertEqual(missing.status_code, 404)
+
+        appointment_id = self._insert_appointment(status="COMPLETED")
+        repeated = self.client.put(f"/api/appointments/{appointment_id}/complete")
+        self.assertEqual(repeated.status_code, 409)
+        self.assertEqual(repeated.get_json()["error"]["code"], "INVALID_STATUS")
 
 
 if __name__ == "__main__":
