@@ -1,3 +1,5 @@
+"""Orchestrate appointment booking and lifecycle changes across services."""
+
 import os
 import sys
 from datetime import datetime
@@ -338,6 +340,7 @@ def notify_best_effort(appointment_id, notification_type):
 
 
 def compensate_failed_booking(appointment_id, slot_id):
+    """Release the reserved slot and cancel an appointment after invoice failure."""
     release_slot_best_effort(slot_id)
     restore_appointment_status(appointment_id, "CONFIRMED", "CANCELLED")
 
@@ -461,6 +464,7 @@ def book_appointment():
 
 @app.put("/api/appointments/<int:appointment_id>/cancel")
 def cancel_appointment(appointment_id):
+    """Cancel a confirmed appointment and compensate if a required service fails."""
     appointment = get_appointment_record(appointment_id)
     if appointment is None:
         return error_response(
@@ -514,6 +518,7 @@ def cancel_appointment(appointment_id):
 
 @app.put("/api/appointments/<int:appointment_id>/complete")
 def complete_appointment(appointment_id):
+    """Complete a confirmed visit and update the patient's loyalty visit count."""
     appointment = get_appointment_record(appointment_id)
     if appointment is None:
         return error_response(

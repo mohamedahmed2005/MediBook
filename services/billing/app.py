@@ -1,3 +1,5 @@
+"""Calculate billing quotes and manage invoice creation and cancellation."""
+
 import sys
 from pathlib import Path
 from decimal import Decimal, ROUND_HALF_UP
@@ -507,6 +509,7 @@ def get_invoice(appointment_id):
     "/api/billing/invoices/<int:appointment_id>/cancel", methods=["PUT"]
 )
 def cancel_invoice(appointment_id):
+    """Cancel an issued invoice using a conditional status update."""
     if appointment_id <= 0:
         return error_response(
             "VALIDATION_ERROR",
