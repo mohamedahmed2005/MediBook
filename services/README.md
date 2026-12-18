@@ -28,8 +28,8 @@
 | --- | --- | --- |
 | Mahmoud Abdelaziz Mahmoud | 20230603 | Implemented the Cancel flow endpoint (`services/appointment`) to transition appointment status to `CANCELLED`, release the doctor slot, and trigger a notification via `Notification.Service`. |
 | Marwan Hussein Mohamed | 20230382 | Implemented the Complete flow endpoint (`services/appointment`) to transition appointment status to `COMPLETED`, increment patient visits, and review/finalize all Compensation and `503` error cases (Section 6) in the shared appointment service file. |
-| Mostafa Ehab Mostafa | 20231167 | Built `my-appointments.jsp` and its Servlet (`webapp/medibook`) to fetch patient appointments and connect the Cancel action to the Cancel endpoint, and contributed to `error.jsp` and global `503`/error handling across existing and new Servlets. |
-| Mostafa Mahmoud Fathy | 20231244 | Built the Doctor Dashboard JSP and Servlet (`webapp/medibook`) to display doctor appointments, manage slots, and connect the Complete action to the Complete endpoint, and contributed to the JSP/Servlet layer. |
+| Mostafa Mahmoud Fathy | 20231244 | Built `my-appointments.jsp` and its Servlet (`webapp/medibook`) to fetch patient appointments and connect the Cancel action to the Cancel endpoint, and contributed to `error.jsp` and global `503`/error handling across existing and new Servlets. |
+| Mostafa Ehab Mostafa | 20231167 | Built the Doctor Dashboard JSP and Servlet (`webapp/medibook`) to display doctor appointments, manage slots, and connect the Complete action to the Complete endpoint, and contributed to the JSP/Servlet layer. |
 | Mohamed Atef Abd Elkader | 20231143 | Implemented the Reschedule bonus endpoint (`F2`), updated `README.md` and the Postman collection, and led end-to-end system testing. |
 | Mohamed Ahmed Mohamed | 20231134 | Worked on `error.jsp`, consolidated the team's Phase 3 deliverables, and executed end-to-end system testing. |
 
