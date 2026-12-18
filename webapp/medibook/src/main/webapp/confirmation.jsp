@@ -120,6 +120,7 @@
     <nav>
       <span class="nav-user">Welcome, <%= HtmlUtil.escape(patientName) %></span>
       <a href="<%= ctx %>/doctors">Doctors</a>
+      <a href="<%= ctx %>/my-appointments">My Appointments</a>
       <a href="<%= ctx %>/logout">Logout</a>
     </nav>
   </header>
@@ -196,7 +197,8 @@
         </div>
 
         <div class="confirmation-actions">
-          <a href="<%= ctx %>/doctors" class="btn btn-link">Browse Doctors</a>
+          <a href="<%= ctx %>/my-appointments" class="btn btn-link">View My Appointments</a>
+          <a href="<%= ctx %>/doctors" class="btn-secondary">Browse Doctors</a>
         </div>
       </section>
     <% } else { %>
