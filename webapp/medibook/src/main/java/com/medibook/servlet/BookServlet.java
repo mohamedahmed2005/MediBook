@@ -54,7 +54,7 @@ public class BookServlet extends HttpServlet {
         if (doctorId != null && !doctorId.isBlank()) {
             try {
                 JSONObject quotePayload = new JSONObject();
-                quotePayload.put("patient_id", patientId);
+                quotePayload.put("patient_id", parseIntOrZero(patientId.toString()));
                 quotePayload.put("doctor_id", parseIntOrZero(doctorId));
                 if (!plan.isEmpty()) {
                     quotePayload.put("insurance_plan", plan);

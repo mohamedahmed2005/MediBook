@@ -115,24 +115,40 @@
         <%
           JSONObject quoteJson = (JSONObject) request.getAttribute("quoteJson");
           if (quoteJson != null) {
+            double consultationFee = quoteJson.optDouble("consultation_fee", 0.0);
+            double bookingFee = quoteJson.optDouble("booking_fee", 0.0);
+            double loyaltyDiscount = quoteJson.optDouble("loyalty_discount", 0.0);
+            double insuranceCovered = quoteJson.optDouble(
+                    "insurance_covered",
+                    quoteJson.optDouble("insurance_coverage", 0.0));
+            double discountTotal = quoteJson.has("discount_amount")
+                    ? quoteJson.optDouble("discount_amount", 0.0)
+                    : (loyaltyDiscount + insuranceCovered);
+            double totalAmount = quoteJson.has("total")
+                    ? quoteJson.optDouble("total", 0.0)
+                    : quoteJson.optDouble(
+                            "total_amount",
+                            quoteJson.optDouble(
+                                    "final_amount",
+                                    Math.max(0.0, consultationFee + bookingFee - discountTotal)));
         %>
         <div style="background: #f9fafb; border: 1px solid #e5e7eb; border-radius: 8px; padding: 1rem; margin-bottom: 1.25rem;">
           <h3 style="margin-top: 0; margin-bottom: 0.75rem; font-size: 1rem; color: #111827;">Price Breakdown</h3>
           <div style="display: flex; justify-content: space-between; margin-bottom: 0.4rem;">
             <span>Consultation Fee</span>
-            <span><%= String.format(java.util.Locale.US, "%.2f", quoteJson.optDouble("consultation_fee", 0)) %> EGP</span>
+            <span><%= String.format(java.util.Locale.US, "%.2f", consultationFee) %> EGP</span>
           </div>
           <div style="display: flex; justify-content: space-between; margin-bottom: 0.4rem;">
             <span>Booking Fee</span>
-            <span><%= String.format(java.util.Locale.US, "%.2f", quoteJson.optDouble("booking_fee", 0)) %> EGP</span>
+            <span><%= String.format(java.util.Locale.US, "%.2f", bookingFee) %> EGP</span>
           </div>
           <div style="display: flex; justify-content: space-between; margin-bottom: 0.6rem; color: #059669;">
             <span>Discount / Coverage</span>
-            <span>-<%= String.format(java.util.Locale.US, "%.2f", quoteJson.optDouble("discount_amount", quoteJson.optDouble("insurance_coverage", 0))) %> EGP</span>
+            <span>-<%= String.format(java.util.Locale.US, "%.2f", discountTotal) %> EGP</span>
           </div>
           <div style="display: flex; justify-content: space-between; border-top: 1px solid #d1d5db; padding-top: 0.6rem; font-weight: 700; font-size: 1.05rem;">
             <span>Total Amount</span>
-            <span><%= String.format(java.util.Locale.US, "%.2f", quoteJson.optDouble("total_amount", quoteJson.optDouble("final_amount", 0))) %> EGP</span>
+            <span><%= String.format(java.util.Locale.US, "%.2f", totalAmount) %> EGP</span>
           </div>
         </div>
         <% } %>
