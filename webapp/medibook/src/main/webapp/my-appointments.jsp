@@ -43,6 +43,7 @@
       <span class="nav-user">Welcome, <%= HtmlUtil.escape(patientName) %></span>
       <a href="<%= ctx %>/doctors">Doctors</a>
       <a href="<%= ctx %>/my-appointments" class="nav-active">My Appointments</a>
+      <a href="<%= ctx %>/doctor-dashboard">Doctor Dashboard</a>
       <a href="<%= ctx %>/logout">Logout</a>
     </nav>
   </header>

@@ -16,6 +16,7 @@ public class Appointment {
     private final String status;
     private final String createdAt;
 
+    private String patientName = "";
     private String doctorName = "";
     private String doctorSpecialty = "";
     private String doctorRoom = "";
@@ -46,7 +47,7 @@ public class Appointment {
     public static Appointment fromJson(JSONObject json) {
         String reason = json.isNull("reason") ? "" : json.optString("reason", "");
         String createdAt = json.isNull("created_at") ? "" : json.optString("created_at", "");
-        return new Appointment(
+        Appointment appointment = new Appointment(
                 json.getInt("appointment_id"),
                 json.optInt("patient_id", 0),
                 json.optInt("doctor_id", 0),
@@ -54,6 +55,13 @@ public class Appointment {
                 reason,
                 json.optString("status", ""),
                 createdAt);
+        if (json.has("slot_date") && !json.isNull("slot_date")) {
+            appointment.setSlotDate(json.optString("slot_date", ""));
+        }
+        if (json.has("start_time") && !json.isNull("start_time")) {
+            appointment.setStartTime(json.optString("start_time", ""));
+        }
+        return appointment;
     }
 
     public int getAppointmentId() {
@@ -86,6 +94,14 @@ public class Appointment {
 
     public boolean isConfirmed() {
         return "CONFIRMED".equalsIgnoreCase(status);
+    }
+
+    public String getPatientName() {
+        return patientName;
+    }
+
+    public void setPatientName(String patientName) {
+        this.patientName = patientName == null ? "" : patientName;
     }
 
     public String getDoctorName() {

@@ -41,8 +41,9 @@
     <a class="brand" href="<%= ctx %>/doctors"><%= HtmlUtil.escape(AppConfig.CLINIC_NAME) %></a>
     <nav>
       <span class="nav-user">Welcome, <%= HtmlUtil.escape(patientName) %></span>
-      <a href="<%= ctx %>/doctors">Doctors</a>
+      <a href="<%= ctx %>/doctors" class="nav-active">Doctors</a>
       <a href="<%= ctx %>/my-appointments">My Appointments</a>
+      <a href="<%= ctx %>/doctor-dashboard">Doctor Dashboard</a>
       <a href="<%= ctx %>/logout">Logout</a>
     </nav>
   </header>
